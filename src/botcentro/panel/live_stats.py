@@ -132,7 +132,7 @@ class LiveStats:
         if self._manifest_cache and self._manifest_cache[0] == mtime:
             return self._manifest_cache[1]
         last: dict[str, dict[str, Any]] = {}
-        for line in manifest.read_text().splitlines():
+        for line in manifest.read_text().split("\n"):  # no splitlines(): el texto trae \x85
             if line.strip():
                 record = json.loads(line)
                 last[record["document_key"]] = record

@@ -138,7 +138,7 @@ def _manifest(out: Path) -> tuple[set[str], set[str]]:
     done: set[str] = set()
     retry: set[str] = set()  # las fallidas se reintentan; el informe usa la última línea de cada gaceta
     if out.exists():
-        for line in filter(str.strip, out.read_text().splitlines()):
+        for line in filter(str.strip, out.read_text().split("\n")):  # no splitlines(): el texto trae \x85
             record = json.loads(line)
             done.add(record["document_key"])
             if "error" in record:

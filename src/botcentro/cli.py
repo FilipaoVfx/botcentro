@@ -102,7 +102,8 @@ def index_actas(manifest: str, backfill: int, pause: float) -> None:
     seen: dict[str, dict[str, Any]] = {}
     for file in (path, extra):
         if file.exists():
-            for line in file.read_text().splitlines():
+            # split("\n") y no splitlines(): el texto de las gacetas trae \x85 y splitlines() parte ahí el registro
+            for line in filter(str.strip, file.read_text().split("\n")):
                 rec = json.loads(line)
                 if "actas" in rec or rec["document_key"] not in seen:
                     seen[rec["document_key"]] = rec
