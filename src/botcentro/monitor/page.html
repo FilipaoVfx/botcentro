@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="es" class="dark">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="referrer" content="no-referrer" />
+<title>botcentro · Monitor de Observabilidad</title>
+<script src="https://cdn.tailwindcss.com/3.4.16"></script>
+<script>
+  tailwind.config = {
+    darkMode: 'class',
+    theme: { extend: {
+      colors: {
+        ink: '#0b0f17', panel: '#131a26', panel2: '#0f1520', line: '#1e2a3a',
+        accent: '#4ea1ff', good: '#3fb950', warn: '#d29922', bad: '#f85149',
+      },
+      fontFamily: { mono: ['ui-monospace','SFMono-Regular','Menlo','Consolas','monospace'] },
+    }},
+  };
+</script>
+<style>
+  @keyframes pulse2{50%{opacity:.35}}
+  .livedot{animation:pulse2 2s infinite}
+  .bar-tip:hover::after{content:attr(data-t);position:absolute;bottom:100%;left:50%;transform:translateX(-50%);
+    background:#000;color:#fff;font-size:10px;padding:2px 6px;border-radius:4px;white-space:nowrap;margin-bottom:4px;z-index:10}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#1e2a3a;border-radius:8px}
+</style>
+</head>
+<body class="bg-ink text-slate-100 font-mono antialiased min-h-screen">
+<header class="sticky top-0 z-20 flex flex-wrap items-center gap-3 px-6 py-4 border-b border-line bg-ink/90 backdrop-blur">
+  <span id="dot" class="livedot w-2.5 h-2.5 rounded-full bg-good shadow-[0_0_10px] shadow-good"></span>
+  <h1 class="text-[15px] font-semibold tracking-wide">botcentro · <span class="text-accent">MONITOR DE OBSERVABILIDAD</span></h1>
+  <div id="win" class="flex rounded-lg border border-line bg-panel2 p-0.5 text-xs" role="group" aria-label="Ventana de tiempo"></div>
+  <div class="ml-auto flex flex-wrap gap-4 text-xs text-slate-400">
+    <span>🖥️ <b id="host" class="text-slate-200">—</b></span>
+    <span>refresh <b id="rf" class="text-slate-200">—</b></span>
+    <span>últ. <b id="upd" class="text-slate-200">—</b></span>
+  </div>
+</header>
+
+<main class="max-w-6xl mx-auto p-5 grid gap-4">
+  <div id="errors" class="grid gap-2"></div>
+  <section id="kpis" class="grid gap-4 grid-cols-2 md:grid-cols-3 lg:grid-cols-5"></section>
+
+  <section class="grid gap-4 lg:grid-cols-3">
+    <div class="lg:col-span-2 rounded-xl border border-line bg-panel p-4">
+      <h2 class="text-[11px] uppercase tracking-widest text-slate-400 mb-3">Volumen de consultas · 24h <span class="text-bad">(rojo = sin respuesta)</span></h2>
+      <div id="spark" class="flex items-end gap-[3px] h-24"></div>
+      <div class="flex justify-between text-[10px] text-slate-500 mt-1.5"><span>-24h</span><span>-12h</span><span>ahora</span></div>
+    </div>
+    <div class="rounded-xl border border-line bg-panel p-4">
+      <h2 class="text-[11px] uppercase tracking-widest text-slate-400 mb-3">Salud servicios &amp; host</h2>
+      <div id="health" class="grid grid-cols-2 gap-2"></div>
+    </div>
+  </section>
+
+  <section class="grid gap-4 lg:grid-cols-3">
+    <div class="lg:col-span-2 rounded-xl border border-bad/40 bg-panel p-4">
+      <h2 class="text-[11px] uppercase tracking-widest text-slate-400 mb-3">⚠️ Consultas sin respuesta · brechas de contenido</h2>
+      <ul id="unanswered" class="divide-y divide-line/60"></ul>
+    </div>
+    <div class="rounded-xl border border-line bg-panel p-4">
+      <h2 class="text-[11px] uppercase tracking-widest text-slate-400 mb-3">Por intención</h2>
+      <div id="intent" class="grid gap-2.5"></div>
+      <h2 class="text-[11px] uppercase tracking-widest text-slate-400 mt-5 mb-3">Accesos de Telegram</h2>
+      <div id="access" class="grid gap-2.5"></div>
+    </div>
+  </section>
+
+  <section class="grid gap-4 lg:grid-cols-2">
+    <div class="rounded-xl border border-line bg-panel p-4 overflow-x-auto">
+      <h2 class="text-[11px] uppercase tracking-widest text-slate-400 mb-3">⏱️ Tareas programadas</h2>
+      <table class="w-full text-xs"><thead class="text-slate-500 text-left"><tr><th class="py-1 font-normal">tarea</th><th class="font-normal">resultado</th><th class="font-normal">última</th><th class="font-normal">próxima</th></tr></thead>
+      <tbody id="jobs" class="divide-y divide-line/60"></tbody></table>
+    </div>
+    <div class="rounded-xl border border-line bg-panel p-4 overflow-x-auto">
+      <h2 class="text-[11px] uppercase tracking-widest text-slate-400 mb-3">📥 Fuentes · última corrida</h2>
+      <table class="w-full text-xs"><thead class="text-slate-500 text-left"><tr><th class="py-1 font-normal">fuente</th><th class="font-normal">estado</th><th class="font-normal text-right">normaliz.</th><th class="font-normal text-right">fallos</th><th class="font-normal text-right">hace</th></tr></thead>
+      <tbody id="sources" class="divide-y divide-line/60"></tbody></table>
+    </div>
+  </section>
+
+  <section class="grid gap-4 lg:grid-cols-2">
+    <div class="rounded-xl border border-line bg-panel p-4">
+      <h2 class="text-[11px] uppercase tracking-widest text-slate-400 mb-3">Consultas más frecuentes</h2>
+      <ul id="top" class="divide-y divide-line/60"></ul>
+    </div>
+    <div class="rounded-xl border border-line bg-panel p-4">
+      <h2 class="text-[11px] uppercase tracking-widest text-slate-400 mb-3">👤 Usuarios más activos</h2>
+      <ul id="users" class="divide-y divide-line/60"></ul>
+    </div>
+  </section>
+</main>
+<footer class="text-center text-[11px] text-slate-500 py-6">botcentro observability · feedback continuo · auto-refresh</footer>
+
+<script>
+const REFRESH=10000;
+const fmtN=n=>n==null?'—':Number(n).toLocaleString('es-ES');
+const fmtMB=b=>b==null?'—':(b/1048576).toFixed(0)+' MB';
+const fmtDur=s=>{if(s==null)return'—';const d=Math.floor(s/86400),h=Math.floor(s%86400/3600),m=Math.floor(s%3600/60);
+  return (d?d+'d ':'')+(h?h+'h ':'')+m+'m';};
+const ago=iso=>{if(!iso)return'—';const s=(Date.now()-new Date(iso))/1000;if(!isFinite(s))return'—';if(s<60)return Math.floor(s)+'s';
+  if(s<3600)return Math.floor(s/60)+'m';if(s<86400)return Math.floor(s/3600)+'h';return Math.floor(s/86400)+'d';};
+// systemd: "Wed 2026-10-14 05:41:58 -05" → "10-14 05:41"
+const sysTs=t=>{const m=String(t||'').match(/(\d{4})-(\d\d-\d\d) (\d\d:\d\d)/);return m?m[2]+' '+m[3]:'—';};
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const winLabel=d=>(WINDOWS.find(w=>w[0]===d)||[0,d+'d'])[1];
+const tone=(v,g,w)=>v>=g?'text-good':v>=w?'text-warn':'text-bad';        // más alto = mejor
+const toneInv=(v,g,w)=>v<=g?'text-good':v<=w?'text-warn':'text-bad';      // más bajo = mejor
+const badge='inline-block text-[11px] px-2 py-0.5 rounded-full bg-panel2 text-slate-400 border border-line whitespace-nowrap';
+const empty=t=>`<li class="py-2 text-slate-500 italic text-sm">${t}</li>`;
+
+function kpi(v,l,s,c){return `<div class="rounded-xl border border-line bg-panel p-4">
+  <div class="text-3xl font-semibold tracking-tight ${c||''}">${v}</div>
+  <div class="text-[11px] uppercase tracking-wide text-slate-400 mt-0.5">${l}</div>
+  <div class="text-[11px] text-slate-500 mt-1.5">${s||''}</div></div>`;}
+function bars(el,items){const max=Math.max(1,...items.map(x=>x.count));
+  document.getElementById(el).innerHTML=items.map(x=>
+    `<div class="grid grid-cols-[110px_1fr_38px] items-center gap-2.5 text-xs">
+      <span class="text-slate-300 truncate">${esc(x.name)}</span>
+      <span class="h-2.5 rounded bg-panel2 overflow-hidden"><span class="block h-full rounded bg-gradient-to-r from-accent to-[#7ec8ff]" style="width:${Math.round(x.count/max*100)}%"></span></span>
+      <span class="text-right text-slate-400">${x.count}</span></div>`).join('')||'<div class="text-slate-500 italic text-sm">Sin datos</div>';}
+
+const QS=new URLSearchParams(location.search);
+const TOKEN=QS.get('token');
+const WINDOWS=[[1,'24h'],[7,'7d'],[30,'30d'],[90,'90d'],[365,'1 año']];
+let DAYS=Number(QS.get('days'))||(()=>{try{return Number(localStorage.getItem('bc-days'))}catch(e){return 0}})()||7;
+if(!WINDOWS.some(w=>w[0]===DAYS))DAYS=7;
+
+function renderWin(){
+  document.getElementById('win').innerHTML=WINDOWS.map(([d,l])=>
+    `<button data-d="${d}" class="px-2.5 py-1 rounded-md ${d===DAYS?'bg-accent text-ink font-semibold':'text-slate-400 hover:text-slate-100'}">${l}</button>`).join('');
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('#win button'); if(!b)return;
+  DAYS=Number(b.dataset.d);
+  try{localStorage.setItem('bc-days',String(DAYS))}catch(e){}
+  QS.set('days',String(DAYS)); history.replaceState(null,'','?'+QS.toString());
+  renderWin(); tick();
+});
+
+async function tick(){
+  try{
+    // ruta relativa: el monitor vive bajo /botcentro/ detrás de nginx
+    const r=await fetch('api/metrics?days='+DAYS,{cache:'no-store',headers:TOKEN?{'x-dashboard-token':TOKEN}:{}});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    render(await r.json());
+    document.getElementById('dot').className='livedot w-2.5 h-2.5 rounded-full bg-good shadow-[0_0_10px] shadow-good';
+    document.getElementById('upd').textContent=new Date().toLocaleTimeString('es-ES');
+  }catch(e){
+    document.getElementById('dot').className='w-2.5 h-2.5 rounded-full bg-bad shadow-[0_0_10px] shadow-bad';
+  }
+}
+
+function render(d){
+  const db=d.db||{}, q=db.queries||{}, acc=db.access||{}, kb=db.knowledge||{}, us=db.usage||{};
+  const sd=d.systemd||{}, host=d.host||{}, cont=Array.isArray(d.containers)?d.containers:[];
+  document.getElementById('host').textContent=host.hostLabel||'—';
+  const errs=[['base de datos',db.error],['systemd',sd.error],['docker',d.containers&&d.containers.error],['host',host.error]].filter(x=>x[1]);
+  document.getElementById('errors').innerHTML=errs.map(([k,e])=>
+    `<div class="rounded-xl border border-bad/50 bg-panel p-3 text-bad text-sm">Error ${k}: ${esc(e)}</div>`).join('');
+
+  if(!db.error){
+    const tot=q.totals||{}, lat=q.latency||{}, un=q.unanswered||{}, sr=q.successRate??100;
+    const fmtUsd=n=>n==null?'—':'$'+Number(n).toFixed(n<1?4:2);
+    document.getElementById('kpis').innerHTML=[
+      kpi(fmtN(tot.all),'consultas · '+winLabel(d.windowDays),'24h: '+fmtN(tot.last24h)+' · 1h: '+fmtN(tot.lastHour),'text-accent'),
+      kpi(sr+'%','tasa de respuesta','respondidas con evidencia',tone(sr,90,70)),
+      kpi(fmtN(lat.avg)+'ms','latencia media','p95: '+fmtN(lat.p95)+'ms',toneInv(lat.p95||0,3000,6000)),
+      kpi(fmtN(q.uniqueUsers),'usuarios únicos','autorizados: '+fmtN(kb.authorized_users),'text-slate-300'),
+      kpi(fmtN(acc.rejected),'accesos rechazados','24h: '+fmtN(acc.rejected24h)+' · últ. '+ago(acc.lastRejectedAt),acc.rejected24h>0?'text-warn':'text-slate-300'),
+      kpi(fmtN(un.total),'sin respuesta · '+winLabel(d.windowDays),'24h: '+fmtN(un.last24h),un.total>0?'text-warn':'text-good'),
+      kpi(fmtUsd(us.cost),'coste de proveedores','24h: '+fmtUsd(us.cost24h)+' · '+fmtN(us.operations)+' ops','text-slate-300'),
+      kpi(fmtN(kb.documents),'documentos','fragmentos: '+fmtN(kb.chunks),'text-slate-300'),
+      kpi(fmtN(kb.sessions)+' / '+fmtN(kb.projects),'sesiones / proyectos','base de conocimiento','text-slate-300'),
+      kpi(fmtN(kb.actas)+' / '+fmtN(kb.videos),'actas / videos','enlazados a sesiones','text-slate-300'),
+    ].join('');
+
+    const h=q.hourly||[], hb=q.hourlyBad||[], max=Math.max(1,...h);
+    document.getElementById('spark').innerHTML=h.map((v,i)=>{
+      const cls=hb[i]>0?'bg-gradient-to-t from-[#7a2620] to-bad':'bg-gradient-to-t from-[#2b5c8f] to-accent';
+      return `<div class="bar-tip relative flex-1 rounded-t ${cls}" style="height:${Math.max(2,Math.round(v/max*100))}%"
+        data-t="${v} consultas · hace ${23-i}h${hb[i]?' · '+hb[i]+' sin resp.':''}"></div>`;
+    }).join('');
+
+    document.getElementById('unanswered').innerHTML=(un.recent||[]).map(x=>
+      `<li class="flex justify-between gap-3 py-1.5 text-sm"><span class="truncate text-red-200">${esc(x.query)||'<i>sin texto</i>'}</span><span class="${badge}">${esc(x.reason)} · ${esc(x.intent)} · ${ago(x.created_at)}</span></li>`
+    ).join('')||empty('Sin brechas — toda consulta tuvo respuesta 👌');
+
+    bars('intent',(q.byIntent||[]));
+    bars('access',(acc.byStatus||[]));
+
+    document.getElementById('top').innerHTML=(q.topQueries||[]).map((x,i)=>
+      `<li class="flex justify-between gap-3 py-1.5 text-sm"><span class="truncate">${i+1}. ${esc(x.query)}</span><span class="${badge}">×${x.count} · ${ago(x.lastAt)}</span></li>`
+    ).join('')||empty('Sin consultas registradas');
+    document.getElementById('users').innerHTML=(q.topUsers||[]).map((x,i)=>
+      `<li class="flex justify-between gap-3 py-1.5 text-sm"><span class="truncate">${i+1}. ${esc(x.label)}</span><span class="${badge}">×${x.count} · ${ago(x.lastAt)}</span></li>`
+    ).join('')||empty('Sin usuarios de Telegram aún');
+
+    document.getElementById('sources').innerHTML=(db.sources||[]).map(s=>{
+      const c=s.status==='succeeded'?'text-good':s.status==='running'?'text-accent':s.status==='partial'?'text-warn':'text-bad';
+      return `<tr><td class="py-1.5 pr-2" title="${esc(s.name)}">${esc(s.code)}</td><td class="${c}">${esc(s.status)}${s.error_code?' · '+esc(s.error_code):''}</td>
+        <td class="text-right">${fmtN(s.items_normalized)}</td><td class="text-right ${s.items_failed?'text-warn':''}">${fmtN(s.items_failed)}</td><td class="text-right text-slate-400">${ago(s.started_at)}</td></tr>`;
+    }).join('')||'<tr><td colspan="5" class="py-2 text-slate-500 italic">Sin corridas</td></tr>';
+  }
+
+  if(!sd.error){
+    document.getElementById('jobs').innerHTML=(sd.jobs||[]).map(j=>{
+      const running=j.state==='activating'||j.state==='active';
+      const ok=j.result==='success', c=running?'text-accent':ok?'text-good':'text-bad';
+      const label=running?'en curso':ok?'ok':esc(j.result)+(j.exitStatus&&j.exitStatus!=='0'?' ('+esc(j.exitStatus)+')':'');
+      return `<tr><td class="py-1.5 pr-2">${esc(j.name.replace('botcentro-',''))}${j.timer==='active'?'':' <span class="text-warn" title="timer inactivo">⏸</span>'}</td>
+        <td class="${c}">${label}</td><td class="text-slate-400">${sysTs(j.lastTrigger)}</td><td class="text-slate-400">${sysTs(j.next)}</td></tr>`;
+    }).join('');
+  }
+
+  const stat=(l,v)=>`<div class="rounded-lg bg-panel2 px-3 py-2"><div class="text-[10px] uppercase tracking-wide text-slate-500">${l}</div><div class="text-lg font-semibold mt-0.5 truncate">${v}</div></div>`;
+  const st=s=>`<span class="${s==='active'||s==='running'?'text-good':'text-bad'}">${esc(s).toUpperCase()}</span>`;
+  const svc=(sd.services||[]);
+  const bot=svc.find(s=>s.name==='botcentro-bot')||{};
+  document.getElementById('health').innerHTML=[
+    ...svc.map(s=>stat(s.name.replace('botcentro-',''),st(s.state)+(s.memBytes?' <span class="text-xs text-slate-400">'+fmtMB(s.memBytes)+'</span>':''))),
+    stat('reinicios bot',fmtN(bot.restarts)),
+    ...cont.map(c=>stat(c.name.replace('botcentro-',''),st(c.state))),
+    stat('carga host',(host.load1??'—')+' <span class="'+toneInv(host.loadPct,70,90)+'">('+(host.loadPct??'—')+'%)</span>'),
+    stat('ram host',(host.memPct??'—')+'% <span class="'+toneInv(host.memPct,80,92)+'">('+fmtMB(host.memUsed)+')</span>'),
+  ].join('');
+}
+
+document.getElementById('rf').textContent=(REFRESH/1000)+'s';
+renderWin();tick();setInterval(tick,REFRESH);
+</script>
+</body>
+</html>

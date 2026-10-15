@@ -1,0 +1,20 @@
+# Monitor de observabilidad (solo lectura). nginx lo publica en /botcentro/ del host de botRepos.
+# Requiere BOTCENTRO_MONITOR_TOKEN en .env. Instalar: sudo cp ops/botcentro-monitor.service /etc/systemd/system/ &&
+# sudo systemctl daemon-reload && sudo systemctl enable --now botcentro-monitor
+[Unit]
+Description=botcentro: monitor de observabilidad (127.0.0.1:8730)
+After=network-online.target docker.service
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/botcentro
+EnvironmentFile=/root/botcentro/.env
+ExecStart=/root/botcentro/.venv/bin/uvicorn botcentro.monitor.server:app --host 127.0.0.1 --port 8730 --workers 1 --no-access-log
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+MemoryMax=150M
+
+[Install]
+WantedBy=multi-user.target
